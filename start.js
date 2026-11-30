@@ -19,7 +19,9 @@ module.exports = {
         path: "app",
         env: {
           JARVIS_HOST: "127.0.0.1",
-          JARVIS_PORT: "{{port}}"
+          JARVIS_PORT: "{{port}}",
+          // R env with BTYDplus, installed by clv.js (customer lifetime abilities)
+          JARVIS_R_ENV: "{{path.resolve(cwd, 'r-env')}}"
         },
         message: [
           "python -m jarvis.server",

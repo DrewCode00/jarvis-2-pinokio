@@ -10,5 +10,12 @@ module.exports = {
       path: "app",
       message: "git pull"
     }
+  }, {
+    when: "{{exists('movie-db')}}",
+    method: "shell.run",
+    params: {
+      path: "movie-db",
+      message: "git pull"
+    }
   }]
 }
