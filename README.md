@@ -20,18 +20,18 @@
    - **Talk (voice)**: say "hey jarvis", then speak. The first run downloads the Whisper model. macOS will ask for microphone permission.
    - **Brain Server**: the server's terminal and logs.
 4. **Update**: pulls the latest launcher and app code.
-5. **Reset**: deletes `app/` (code, venv and the `jarvis.db` memory) and `r-env/` (the R install for customer lifetime) so you can reinstall from scratch.
+5. **Reset**: deletes `app/` (code, venv and the `jarvis.db` memory) plus `r-env/`, `llm-env/`, `llm/` and `last30days/` (the optional installs) so you can reinstall from scratch.
 
-## The brain: 76 abilities in 17 regions
+## The brain: 80 abilities in 17 regions
 
 Every ability is a working tool, grouped by the brain region it belongs to:
 
 | Region | Abilities |
 |---|---|
-| **Senses** (8) | current time, look at your screen (macOS, needs Screen Recording permission), read a web page, search the web, check the weather, where am I, read the clipboard, sense the computer's battery/disk/load |
+| **Senses** (10) | `watch_video` (frames + transcript of a file or YouTube link, answered by Claude), `last30days` (what people said this month on Reddit, Hacker News, Polymarket, GitHub and YouTube), current time, look at your screen (macOS, needs Screen Recording permission), read a web page, search the web, check the weather, where am I, read the clipboard, sense the computer's battery/disk/load |
 | **Memory** (8) | remember, recall, list and forget facts, search memory, search past conversations, write and read a dated journal |
 | **Reasoning** (4) | exact calculation, date maths, step-by-step thinking shown on the HUD, weighing options against weighted criteria |
-| **Language** (2) | dictionary definitions, synonyms/antonyms/rhymes/"a word that means…" |
+| **Language** (4) | dictionary definitions, synonyms/antonyms/rhymes/"a word that means…", `list_voices` and `set_voice` (Voicebox voices, including ones you clone) |
 | **Emotion** (3) | notice and log your mood, look back at your mood history, JARVIS's own mood (shown on the HUD, colours how it speaks) |
 | **Planning** (9) | add/list/complete tasks, set and cancel spoken reminders (they survive restarts), list scheduled jobs, set/update/list goals with progress |
 | **Social** (3) | remember people in your life (relationship, notes, birthday), recall a person, list everyone with upcoming birthdays |
@@ -100,6 +100,28 @@ JARVIS keeps back the last part of the history (about a third, up to a year), fi
 
 Every customer's numbers are saved to `app/models/clv_<name>.csv`. The models need at least 20 customers and 50 purchases, and work best with a few hundred customers and a year of history. They assume customers can lapse at any time without cancelling; for subscriptions with explicit cancellations, use `train_predictor` instead.
 
+## Voice (Voicebox)
+
+Click **Voice: install Voicebox** once. It installs the latest [Voicebox](https://github.com/jamiepine/voicebox) desktop app, a free local voice studio. While the app is running, JARVIS speaks with a natural British voice (Kokoro "George"; the first reply downloads the ~350 MB voice model), in the HUD and in hands-free mode. When it isn't running, he uses the computer's voice as before.
+
+To give JARVIS another voice, clone one in Voicebox (a few seconds of audio), name the profile, and say "use the <name> voice". Say "use the default voice" to switch back. On a Mac without Apple Silicon, cloned voices take a few seconds per sentence; Kokoro is close to real time. In the HUD, the voice menu has Voicebox at the top and the browser's voices below it.
+
+## Offline brain
+
+Click **Offline brain: install (~2 GB)** once. It installs [llama.cpp](https://github.com/ggml-org/llama.cpp) and a small local model (Qwen2.5-3B-Instruct). Whenever Claude can't be reached (no internet, no API key, a rejected key or no credits), JARVIS answers with it instead, using the everyday abilities that work offline: time, maths, memory, tasks, reminders, opening apps and links, notifications and volume. Wake word, speech recognition and the Voicebox voice already run offline, so the whole loop works without a connection.
+
+It's much less capable than Claude, and slow on an Intel Mac: about a minute for the first reply (it loads the model), then 15 to 40 seconds each. Optional settings in `ENVIRONMENT`: `JARVIS_BRAIN=local` to always use it, `JARVIS_BRAIN=claude` to never fall back, and `JARVIS_LLM_THREADS` (default: half the logical cores).
+
+## Video understanding
+
+Ask "watch ~/Movies/talk.mp4 and tell me the three main points" or "what happens at the end of <YouTube link>?". JARVIS samples frames evenly across the whole video with ffmpeg (16 by default, up to 32), transcribes the soundtrack with Whisper, and has Claude read both together, citing times. Links are downloaded at 480p with yt-dlp; only the frames and transcript are kept (in the system temp folder), so follow-up questions are quick. The first look at a long video takes a few minutes, most of it transcription. This replaces NVlabs' Long-RL/LongVILA-R1, which needs NVIDIA data-centre GPUs.
+
+## The pulse (last30days)
+
+Click **last30days: install** once. It clones [last30days](https://github.com/mvanhorn/last30days-skill) into `last30days/` with its own Python 3.12. Then ask "what are people saying about the new iPhone?", "brief me on <person> before my meeting" or "Cursor vs Claude Code, what's the consensus?". It searches Reddit, Hacker News, Polymarket, GitHub and YouTube (through JARVIS's yt-dlp) for the last 30 days, ranks by upvotes, points and comments, and JARVIS summarises it with the numbers and sources. Say "deep" for a wider search (slower) or give a different number of days.
+
+It never reads your browser's cookies. Reddit and keyless web search sometimes refuse automated requests ("throttled" in the output); last30days' optional keys add X, TikTok and paid search (see its [CONFIGURATION.md](https://github.com/mvanhorn/last30days-skill/blob/main/CONFIGURATION.md); they go in `~/.config/last30days/.env`).
+
 ## Movie Knowledge (film library)
 
 The Cinema region searches scripts collected with [Movie-Script-Database](https://github.com/Aveek-Saha/Movie-Script-Database). From JARVIS's menu:
@@ -161,6 +183,8 @@ The brain speaks a small JSON protocol over a websocket at `ws://127.0.0.1:<PORT
 | GET | `/api/history?session=default&limit=50` | stored conversation |
 | GET | `/api/tools`, `/api/schedule` | JARVIS's abilities (each with its `faculty`) and scheduled jobs |
 | GET | `/api/faculties` | the brain regions, their colours and how many abilities each has |
+| POST | `/api/speak` | `{"text": "..."}` → `audio/wav` in JARVIS's Voicebox voice; 503 when Voicebox isn't available |
+| GET | `/api/voice` | Voicebox status: profile, engine, ready |
 | POST | `/api/transcribe` | raw audio body (webm/ogg/mp4/wav) → `{"text": ...}` |
 | GET / POST | `/api/wake`, `/api/wake/start`, `/api/wake/stop` | hands-free engine status and control |
 

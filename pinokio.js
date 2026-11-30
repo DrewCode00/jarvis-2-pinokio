@@ -38,6 +38,28 @@ module.exports = {
       href: "clv.js",
     }])
     movies = movies.concat(clv)
+    // Voicebox voice (desktop app) and the offline brain (llama.cpp + local model)
+    const fs = require("fs"), path = require("path")
+    let hasVoicebox = [
+      "/Applications/Voicebox.app",
+      path.join(process.env.ProgramFiles || "C:\\Program Files", "Voicebox"),
+      path.join(process.env.LOCALAPPDATA || "", "Voicebox"),
+    ].some((p) => fs.existsSync(p))
+    if (info.running("voicebox.js")) {
+      movies.push({ icon: "fa-solid fa-wave-square", text: "Installing Voicebox", href: "voicebox.js" })
+    } else if (!hasVoicebox) {
+      movies.push({ icon: "fa-solid fa-wave-square", text: "Voice: install Voicebox", href: "voicebox.js" })
+    }
+    if (info.running("last30days.js")) {
+      movies.push({ icon: "fa-solid fa-fire", text: "Installing last30days", href: "last30days.js" })
+    } else if (!info.exists("last30days/env")) {
+      movies.push({ icon: "fa-solid fa-fire", text: "last30days: install", href: "last30days.js" })
+    }
+    if (info.running("offline.js")) {
+      movies.push({ icon: "fa-solid fa-plane", text: "Installing offline brain", href: "offline.js" })
+    } else if (!info.exists("llm/qwen2.5-3b-instruct-q4_k_m.gguf")) {
+      movies.push({ icon: "fa-solid fa-plane", text: "Offline brain: install (~2 GB)", href: "offline.js" })
+    }
     if (running.install) {
       return [{
         default: true,

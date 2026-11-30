@@ -17,5 +17,12 @@ module.exports = {
       path: "movie-db",
       message: "git pull"
     }
+  }, {
+    when: "{{exists('last30days')}}",
+    method: "shell.run",
+    params: {
+      path: "last30days",
+      message: "git pull"
+    }
   }]
 }

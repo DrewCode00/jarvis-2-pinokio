@@ -21,7 +21,12 @@ module.exports = {
           JARVIS_HOST: "127.0.0.1",
           JARVIS_PORT: "{{port}}",
           // R env with BTYDplus, installed by clv.js (customer lifetime abilities)
-          JARVIS_R_ENV: "{{path.resolve(cwd, 'r-env')}}"
+          JARVIS_R_ENV: "{{path.resolve(cwd, 'r-env')}}",
+          // Offline brain (llama.cpp + a small local model), installed by offline.js
+          JARVIS_LLM_ENV: "{{path.resolve(cwd, 'llm-env')}}",
+          JARVIS_LLM_MODEL: "{{path.resolve(cwd, 'llm')}}",
+          // last30days research engine, installed by last30days.js
+          JARVIS_LAST30DAYS: "{{path.resolve(cwd, 'last30days')}}"
         },
         message: [
           "python -m jarvis.server",
