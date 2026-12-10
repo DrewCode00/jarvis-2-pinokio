@@ -52,6 +52,17 @@ Hyper-intelligence isn't quantum computing. The "quantum lobe" holds several lin
 
 Web search uses Anthropic's server-side web search through your API key. Weather, location, dictionary and word lookups use free keyless services (Open-Meteo, ipwho.is, dictionaryapi.dev, Datamuse). Tasks, goals, people, ideas, moods, journal, reminders and lessons are stored in `app/jarvis.db`. To add your own ability, add a `@tool(..., faculty="...")` function in `app/jarvis/abilities.py`; it appears on the globe automatically.
 
+## Memory and token use
+
+JARVIS's memory lives in `app/jarvis.db` (SQLite), so it survives restarts. Each request sends only what it needs, so a long conversation doesn't cost more with every reply:
+
+- **The recent turns, word for word.** That's the last 10 messages.
+- **A running summary of everything older.** Once more than 24 messages pile up past the summary, a background call to the cheap memory model (Claude Haiku 5.5) folds the older ones into a short bullet-point summary of facts, decisions, results and open threads. The summary is stored per conversation and sent in place of the full log. You never wait for it; if it fails (no credit, offline), the raw messages are kept and capped instead.
+- **Your newest stored facts**, so JARVIS doesn't spend a tool call to recall them. Anything older is still reachable with `recall` and `search_memory`.
+- **Prompt caching.** The 81 tool definitions (about 8,700 tokens), the persona, the lessons and the memory are sent in a fixed order with cache markers. After the first call, those parts are read from cache at about a tenth of the price. Each step of a multi-tool answer also re-reads the conversation so far from cache. Only the time, the mood and the new turn are paid in full.
+
+Ask JARVIS "tell me about yourself" to hear the last day's token use and how much of it came from cache. The same numbers are under `memory.tokens_today` in `GET /api/state`. Optional settings in `ENVIRONMENT`: `JARVIS_MEMORY_MODEL` (default `claude-haiku-5-5`; JARVIS falls back to the main model if your key can't use it), `JARVIS_MEMORY_KEEP` (default 10) and `JARVIS_MEMORY_FOLD_AT` (default 24).
+
 ## Prediction
 
 The Prediction region uses the techniques the most popular projects under GitHub's [predictive-analytics topic](https://github.com/topics/predictive-analytics) are built on: AutoML-style model selection on tabular data (as in AlphaPy), seasonal time-series forecasting (as in the SARIMA dashboard), and scored probability forecasts. It runs locally with scikit-learn, statsmodels and pandas; no data leaves your machine.
