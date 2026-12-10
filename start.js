@@ -10,6 +10,10 @@ module.exports = {
     title: "Model",
     description: "Claude model id your API key has access to",
     default: "claude-sonnet-5-5"
+  }, {
+    key: "JEV_API_KEY",
+    title: "Jev API Key",
+    description: "Jev (TypeSafe AI) decision model: a hosted jv_live_ key from https://jevtypesafeai.com/pricing or an official key from https://console.typesafe.ai"
   }],
   run: [
     {

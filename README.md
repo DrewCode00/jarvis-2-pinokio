@@ -13,7 +13,7 @@
 ## How to use
 
 1. **Install**: clones the app into `app/`, creates a Python venv, installs the requirements, and downloads the wake-word models.
-2. **Start**: on first run Pinokio asks for your **Anthropic API key** and the **model** to use, and stores them in `ENVIRONMENT` (edit them later in the *Configure* tab). It then starts the brain server on a free local port.
+2. **Start**: on first run Pinokio asks for your **Anthropic API key**, the **model** to use and your **Jev API key** (for the Decisions region, see below), and stores them in `ENVIRONMENT` (edit them later in the *Configure* tab). It then starts the brain server on a free local port.
 3. Once the brain is running, the menu shows:
    - **Open JARVIS** (opens automatically): the HUD, described below.
    - **Chat (text)**: type to JARVIS in a terminal. This is the quickest way to check that the brain and its tools work.
@@ -22,7 +22,7 @@
 4. **Update**: pulls the latest launcher and app code.
 5. **Reset**: deletes `app/` (code, venv and the `jarvis.db` memory) plus `r-env/`, `llm-env/`, `llm/` and `last30days/` (the optional installs) so you can reinstall from scratch.
 
-## The brain: 80 abilities in 17 regions
+## The brain: 81 abilities in 18 regions
 
 Every ability is a working tool, grouped by the brain region it belongs to:
 
@@ -46,6 +46,7 @@ Every ability is a working tool, grouped by the brain region it belongs to:
 | **Neural forecasting** (2) | `neural_forecast`: NeuralProphet neural-network forecast for dated series (hourly to monthly) with trend, daily/weekly/yearly cycles, a country's public holidays and optional autoregression, scored on recent history against a naive guess, with 80% ranges; `explain_patterns`: what drives the series (trend pace, best/worst weekday, month and hour, holiday effects) |
 | **Finance** (6) | `market_snapshot`: live prices, moves, volatility and drawdowns (Yahoo Finance tickers, including crypto, FX and Dubai stocks like `EMAAR.AE`); `portfolio_risk`: Pyfolio-style tear sheet (Sharpe, Sortino, drawdown, VaR/CVaR, beta, each holding's share of the risk); `optimize_portfolio`: PyPortfolioOpt max-Sharpe, min-volatility or Hierarchical Risk Parity weights, with whole-share amounts for a budget; `backtest_strategy`: moving-average cross, momentum or mean reversion vs buy-and-hold with costs and no look-ahead; `ml_market_signal`: gradient-boosted direction model tested walk-forward with a purge gap; `simulate_wealth`: Monte Carlo of future wealth with contributions and the chance of hitting a goal |
 | **Customer lifetime** (2) | `customer_lifetime_value`: BTYDplus buy-'til-you-die models (Pareto/NBD, BG/NBD, MBG/CNBD-k) fitted to a transaction log, tested on a holdout period, with each customer's chance of still being active, expected purchases, and expected value (Gamma-Gamma spend model) when amounts are given; `customer_outlook`: one customer from a saved analysis |
+| **Decisions (Jev)** (1) | `jev_decide`: hands a situation to Jev, TypeSafe AI's calibrated decision model, and asks any number of typed questions in one call: *choice* (pick one of up to 255 labelled options, with a probability for each), *score* (place it on a 2–10 level scale) and *noul* (probability of yes). Needs `JEV_API_KEY`; a hosted `jv_live_` key goes to `jevtypesafeai.com/api/v1/decide`, an official TypeSafe key to `api.typesafe.ai/v1/systemone` (`JEV_API_URL` and `JEV_MODEL` override) |
 
 Hyper-intelligence isn't quantum computing. The "quantum lobe" holds several lines of thought at once before collapsing them into one answer. `deep_reason` makes five model calls, so JARVIS keeps it for questions that deserve it.
 
@@ -99,6 +100,26 @@ JARVIS keeps back the last part of the history (about a third, up to a year), fi
 - how regular buying is (k near 1: random timing; k of 2 or more: clockwork-like, which MBG/CNBD-k uses).
 
 Every customer's numbers are saved to `app/models/clv_<name>.csv`. The models need at least 20 customers and 50 purchases, and work best with a few hundred customers and a year of history. They assume customers can lapse at any time without cancelling; for subscriptions with explicit cancellations, use `train_predictor` instead.
+
+## Decisions (Jev)
+
+[Jev](https://jevtypesafeai.com) is TypeSafe AI's "System One" model. It doesn't chat. It takes a situation and returns typed decisions with probabilities. JARVIS (Claude) frames the questions, Jev makes the call, and JARVIS tells you the answer and how sure Jev is.
+
+Paste your key into **JEV_API_KEY** when Pinokio asks on Start, or later in the *Configure* tab, then restart JARVIS. A hosted `jv_live_…` key (from jevtypesafeai.com) and an official TypeSafe key (from console.typesafe.ai) both work; JARVIS picks the endpoint from the key. Jev bills per input token, roughly $0.001 per decision.
+
+- "Here are three offers for the villa: … Which should I take, and how sure are you?"
+- "Triage this email: is it sales, support or spam, how urgent is it, and should I reply today?"
+- "Rate this pitch from weak to outstanding."
+
+Each request can ask several questions at once: `choice` picks one labelled option, `score` places the situation on a 2–10 level scale, and `noul` gives the probability of yes.
+
+To call Jev directly, outside JARVIS:
+
+```bash
+curl https://jevtypesafeai.com/api/v1/decide \
+  -H "Authorization: Bearer $JEV_API_KEY" -H "Content-Type: application/json" \
+  -d '{"state": "Customer: I was charged twice.", "questions": {"escalate": {"type": "noul", "instructions": "Escalate to a human now?"}}}'
+```
 
 ## Voice (Voicebox)
 
