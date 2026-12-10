@@ -22,7 +22,7 @@
 4. **Update**: pulls the latest launcher and app code.
 5. **Reset**: deletes `app/` (code, venv and the `jarvis.db` memory) plus `r-env/`, `llm-env/`, `llm/` and `last30days/` (the optional installs) so you can reinstall from scratch.
 
-## The brain: 81 abilities in 18 regions
+## The brain: 85 abilities in 18 regions
 
 Every ability is a working tool, grouped by the brain region it belongs to:
 
@@ -37,7 +37,7 @@ Every ability is a working tool, grouped by the brain region it belongs to:
 | **Social** (3) | remember people in your life (relationship, notes, birthday), recall a person, list everyone with upcoming birthdays |
 | **Creativity** (3) | save ideas with tags, browse ideas, pick at random / flip a coin / roll dice |
 | **Learning** (3) | learn a lesson (it's added to JARVIS's instructions for every future reply), list lessons, unlearn one |
-| **Self-awareness** (2) | reflect on itself (abilities, memory, mood, uptime), put a panel on the HUD |
+| **Self-awareness** (6) | reflect on itself (abilities, memory, mood, uptime), put a panel on the HUD, `self_check` (a full self-diagnosis: which brain it's thinking with and why, key, offline fallback, memory, voice, installs, disk, CPU, which abilities failed since it woke), `inspect_own_code` (reads its own source to explain how it works), `replicate_self` and `list_replicas` (see *Self-replication* below) |
 | **Action** (6) | open a link, open an app, write to the clipboard, desktop notification, speak aloud through the computer's speakers, set the volume (macOS) |
 | **Cinema** (5) | find who said a line and in which film, list films in the library, a film's main characters, a character's lines (optionally on a topic), recall a scene by what's said in it |
 | **Hyper-intelligence** (3) | `deep_reason`: four parallel reasoning branches (first principles, numbers, contrarian, lateral) at maximum thinking effort, then a judge that reconciles them into one answer with a confidence; `stress_test`: a pre-mortem of a plan with a go/no-go verdict; `simulate_futures`: best/likely/worst outcomes with probabilities and the robust move |
@@ -57,11 +57,11 @@ Web search uses Anthropic's server-side web search through your API key. Weather
 JARVIS's memory lives in `app/jarvis.db` (SQLite), so it survives restarts. Each request sends only what it needs, so a long conversation doesn't cost more with every reply:
 
 - **The recent turns, word for word.** That's the last 10 messages.
-- **A running summary of everything older.** Once more than 24 messages pile up past the summary, a background call to the cheap memory model (Claude Haiku 5.5) folds the older ones into a short bullet-point summary of facts, decisions, results and open threads. The summary is stored per conversation and sent in place of the full log. You never wait for it; if it fails (no credit, offline), the raw messages are kept and capped instead.
+- **A running summary of everything older.** Once more than 24 messages pile up past the summary, a background call to the cheap memory model (Claude Haiku 5.5) folds the older ones into a short bullet-point summary of facts, decisions, results and open threads. The summary is stored per conversation and sent in place of the full log. You never wait for it; while Claude is out of reach (no credit, offline), the offline brain writes the summary instead; if that fails too, the raw messages are kept and capped.
 - **Your newest stored facts**, so JARVIS doesn't spend a tool call to recall them. Anything older is still reachable with `recall` and `search_memory`.
-- **Prompt caching.** The 81 tool definitions (about 8,700 tokens), the persona, the lessons and the memory are sent in a fixed order with cache markers. After the first call, those parts are read from cache at about a tenth of the price. Each step of a multi-tool answer also re-reads the conversation so far from cache. Only the time, the mood and the new turn are paid in full.
+- **Prompt caching.** The 85 tool definitions (about 9,000 tokens), the persona, the lessons and the memory are sent in a fixed order with cache markers. After the first call, those parts are read from cache at about a tenth of the price. Each step of a multi-tool answer also re-reads the conversation so far from cache. Only the time, the mood and the new turn are paid in full.
 
-Ask JARVIS "tell me about yourself" to hear the last day's token use and how much of it came from cache. The same numbers are under `memory.tokens_today` in `GET /api/state`. Optional settings in `ENVIRONMENT`: `JARVIS_MEMORY_MODEL` (default `claude-haiku-5-5`; JARVIS falls back to the main model if your key can't use it), `JARVIS_MEMORY_KEEP` (default 10) and `JARVIS_MEMORY_FOLD_AT` (default 24).
+Every reply in the HUD shows what it cost underneath: which brain answered, prompt tokens (and how many came from cache), tokens written, tool steps and time. The **Self** panel shows a bar per recent reply (cached part in violet, offline replies in amber), the last day's totals, and the conversation summary itself, with how many messages it covers and when it was last updated. The same data is at `GET /api/turns` and `GET /api/digest`. Optional settings in `ENVIRONMENT`: `JARVIS_MEMORY_MODEL` (default `claude-haiku-5-5`; JARVIS falls back to the main model if your key can't use it), `JARVIS_MEMORY_KEEP` (default 10) and `JARVIS_MEMORY_FOLD_AT` (default 24).
 
 ## Prediction
 
@@ -142,7 +142,13 @@ To give JARVIS another voice, clone one in Voicebox (a few seconds of audio), na
 
 Click **Offline brain: install (~2 GB)** once. It installs [llama.cpp](https://github.com/ggml-org/llama.cpp) and a small local model (Qwen2.5-3B-Instruct). Whenever Claude can't be reached (no internet, no API key, a rejected key or no credits), JARVIS answers with it instead, using the everyday abilities that work offline: time, maths, memory, tasks, reminders, opening apps and links, notifications and volume. Wake word, speech recognition and the Voicebox voice already run offline, so the whole loop works without a connection.
 
-It's much less capable than Claude, and slow on an Intel Mac: about a minute for the first reply (it loads the model), then 15 to 40 seconds each. Optional settings in `ENVIRONMENT`: `JARVIS_BRAIN=local` to always use it, `JARVIS_BRAIN=claude` to never fall back, and `JARVIS_LLM_THREADS` (default: half the logical cores).
+**Always online.** JARVIS falls back on every kind of Claude failure: no credit, no key, a rejected key, a model your key can't use, no connection, rate limits and Anthropic outages. After a failure it skips Claude for a while (10 minutes for credit or key problems, about a minute for network or overload), so each reply doesn't wait on a call that will fail. Then it tries Claude again, and Claude takes over as soon as it answers. The local model is loaded in the background when JARVIS starts, so the first fallback reply doesn't also wait for it to load. The HUD's **Brain** chip turns amber when the offline brain is answering, and the Self panel says why and when Claude will be tried again.
+
+It's much less capable than Claude, and slow on an Intel Mac's CPU: about 10 to 40 seconds a reply (the persona and tools are cached between turns, so short replies are quickest). Optional settings in `ENVIRONMENT`: `JARVIS_BRAIN=local` to always use it, `JARVIS_BRAIN=claude` to never fall back, `JARVIS_LLM_WARM=0` to load the model only when first needed (saves ~2 GB of memory), and `JARVIS_LLM_THREADS` (default: half the logical cores).
+
+## Self-replication
+
+Ask "make a copy of yourself" (or click **make a replica** in the HUD's Self panel). JARVIS copies its code, its memory (facts, conversations, summaries, lessons, everything in `jarvis.db`) and any predictors it has trained to `replicas/<name>-<time>/`, plus a zip of it. Each replica has a `replica.json` recording its parent and generation, and a `REPLICA.md` saying how to run it. Before reporting, JARVIS checks that every module compiles and that no API key ended up in the copy; keys are never copied. Ask for "a fresh copy without your memory" for a clean mind. A replica knows what it is ("I am replica X, generation 1, made from the original") and can make replicas of its own. Copies only run when you start them: JARVIS never starts or sends one anywhere. Set `JARVIS_REPLICAS_DIR` to put them elsewhere.
 
 ## Video understanding
 
